@@ -914,7 +914,6 @@ function targetCard(){
       <div class="row noprint issue" style="gap:5px">
         <button type="button" class="copy sm" onclick="copyAddr(this)" title="세움터·정부24·등기소 주소 검색에 붙여넣기">📋 지번주소 복사</button>
         <button type="button" class="ghost sm" onclick="window.open('https://www.eais.go.kr/','_blank','noopener')">세움터</button>
-        <button type="button" class="ghost sm" onclick="openDrawing(this)">현황도 발급</button>
         <button type="button" class="ghost sm" onclick="window.open('https://www.gov.kr/','_blank','noopener')">정부24</button>
         <button type="button" class="ghost sm" onclick="window.open('https://www.iros.go.kr/','_blank','noopener')">등기소</button>
         <details class="issuehelp"><summary class="ghost sm">ⓘ 안내</summary>
@@ -4414,10 +4413,6 @@ function applyFilter(){
   });
 }
 
-/* 지번주소를 복사하고 세움터를 연다 (현황도는 세움터에서 본인인증 후 발급) */
-function openDrawing(btn){
-  window.open('https://www.eais.go.kr/','_blank','noopener');
-}
 /* 발급 사이트 검색용 지번주소 (건물명 제외): 예) 서울특별시 강남구 역삼동 737 */
 function plainJibun(){
   const j = result?.juso || {};
