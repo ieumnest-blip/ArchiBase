@@ -352,6 +352,26 @@ details.issuehelp ul{position:absolute;right:0;top:34px;z-index:1500;width:min(4
 .mapside{position:absolute;top:10px;right:58px;z-index:900;padding:6px 10px;font-size:12.5px;background:rgba(255,255,255,.95);color:var(--accent);border:1px solid var(--accent);border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .side .mapbar{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:8px 10px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
 .side .mapbar #ovOpen,.side .mapbar #layOpen{margin-top:2px}
+.side .mapbar #v3dOpen{grid-column:1/-1}
+.v3dbox{position:fixed;inset:14px;z-index:4500;background:#0f172a;border-radius:12px;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}
+.v3dbox[hidden]{display:none}
+.v3dhead,.v3dfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;color:#e2e8f0;font-size:13px}
+.v3daddr{color:#94a3b8;font-size:12.5px}
+.v3dbtns{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.v3dbox button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:5px 9px;font-size:12.5px;cursor:pointer}
+.v3dbox button:hover{background:#334155}.v3dbox button.pri{background:#2563eb;border-color:#2563eb}
+.v3dbox label{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;color:#cbd5e1}
+.v3dview{position:relative;flex:1;min-height:200px;background:#c9d6e3}
+.v3dview canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.v3dview canvas:active{cursor:grabbing}
+.v3dmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#0f172a;font-weight:700;background:rgba(255,255,255,.6)}
+.v3dmsg[hidden]{display:none}
+.v3dnorth{position:absolute;top:12px;right:14px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.88);color:#c62828;font-size:11px;font-weight:800;line-height:1.05;text-align:center;padding-top:5px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.v3dattr{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 0 3px #000}
+.v3dfoot input[type=range]{flex:1;min-width:140px}
+.v3dfoot .hint{color:#94a3b8}
+.rfrow{margin:6px 0 4px;font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.rfrow select{padding:3px 4px;font-size:12.5px}.rfrow input{width:58px;padding:3px 5px;font-size:12.5px}.rfrow .hint{flex-basis:100%}
 @media (max-width:900px){.mapgrid,.mapgrid.wide{grid-template-columns:1fr!important}}
 .sidetabs{display:flex;gap:4px;position:sticky;top:0;z-index:5;background:var(--card);padding-bottom:6px}
 .sidetabs button{flex:1;padding:6px 2px;font-size:12.5px;background:var(--bg);color:var(--muted);border:1px solid var(--line);border-radius:6px;font-weight:600}
@@ -1050,6 +1070,7 @@ function mapSlideHtml(info){
           <label title="태양광 상자에서 설비 배치도를 겹쳐 놓으면 켤 수 있습니다"><input type="checkbox" data-lay="layshow" disabled><i class="sw" style="border-color:#1f2547;background:rgba(31,37,71,.25)"></i>배치도 보이기</label>
           <button type="button" class="ghost sm" id="ovOpen">📐 현황도 겹쳐보기</button>
           <button type="button" class="ghost sm" id="layOpen">🗺 배치도 겹쳐보기</button>
+          <button type="button" class="ghost sm" id="v3dOpen" title="위성사진 위에 건물과 태양광 패널을 입체로 봅니다">🏙 조감도 (입체로 보기)</button>
         </div>
         <div class="sidetabs noprint"><button type="button" data-side="info" class="on">기본정보</button><button type="button" data-side="shade" hidden>☀ 음영</button><button type="button" data-side="ov" hidden>📐 현황도</button><button type="button" data-side="ck" hidden>✏ 체크</button></div>
         <section class="sidebox" id="infoPanel">
@@ -2470,12 +2491,12 @@ async function initShade(ctx){
     });
 
     if (!$("#shPanel").hidden) editLayer.addTo(map);
-    shade = {map, LF, blds, roofs, cells, cell, toLL, c0, shadowLayer, group, editLayer, rnd, flH, flRef, mgr: ctx.mgr, times: [], minZ: Math.min(...roofs.map(b=>b.h)), toXY2: (lat, lng)=>[(lng - c0.lng)*kx, (lat - c0.lat)*ky], kx, ky};
+    shade = {map, LF, pl, blds, roofs, cells, cell, toLL, c0, shadowLayer, group, editLayer, rnd, flH, flRef, mgr: ctx.mgr, times: [], minZ: Math.min(...roofs.map(b=>b.h)), toXY2: (lat, lng)=>[(lng - c0.lng)*kx, (lat - c0.lat)*ky], kx, ky};
     shade.sel = new Set(); // 일괄 변경으로 고른 지붕 조각
     const recalc = ()=>{ hzSave(); solSave(); roofSave(); st.innerHTML = `<span class="spinner"></span>그림자 계산 중…`; setTimeout(()=>{ shadeCompute(); shadeDraw(); }, 30); };
     shade.recalc = recalc;
     roofs.forEach(b=>{ if (b.src === "floors" && b.fl) b.h = Math.round(b.fl * flH * 10)/10; });
-    await cloudLoad(cloudId()); roofRestore(); hzRestore();
+    await cloudLoad(cloudId()); roofRestore(); hzRestore(); roofMapDraw();
     shade.minZ = shadeMinZ();
     shadeRoofList(); hzInit(); solInit(); shadeGeoInit();
     if (fb?.fresh && fb.fresh === cloudId()) ["hz", "sol", "roof"].forEach(cloudPush); // 클라우드에 처음 → 이 브라우저 내용을 올림
@@ -2627,6 +2648,34 @@ function solTableHtml(rows, need){
       <td class="num">${b.h.toFixed(1)}m</td><td class="num">${nq ? nq + "구역" : "-"}</td><td class="num" data-shpct="${b.i}">${p == null ? "-" : p === "" ? "…" : `<b class="${p ? "ng" : "ok"}">${p}%</b>`}</td></tr>`;
   }).join("") + `</tbody></table>`;
 }
+function roofRowHtml(b){
+  const R = b.roof || {t:"flat"}, t = R.t, ev = roofEave(b);
+  return `<div class="rfrow">🏠 지붕 <select data-rft="${b.i}">${Object.entries(RF_NAME).map(([k, n])=>`<option value="${k}"${k === t ? " selected" : ""}>${n}</option>`).join("")}</select>` +
+    (t !== "flat" ? ` 경사 <input type="number" data-rfa="${b.i}" value="${R.a}" step="0.5" min="0.5" max="60">° 처마 <input type="number" data-rfe="${b.i}" value="${ev.toFixed(1)}" step="0.1" min="0.3">m
+      <button type="button" class="ghost sm" data-rfrot="${b.i}" title="용마루 방향을 90° 돌립니다">⟲ 방향</button>${t === "shed" ? ` <button type="button" class="ghost sm" data-rfs="${b.i}" title="높은 쪽을 반대로 바꿉니다">높은 쪽 ⇄</button>` : ""}
+      <div class="hint">꼭대기 ${b.h.toFixed(1)}m → 처마 ${ev.toFixed(1)}m${ev < 1 ? ' <b style="color:#c62828">· 경사가 너무 큽니다</b>' : ""} · 건물 높이는 지붕 꼭대기(용마루) 높이로 봅니다. 지도에 노란 점선이 용마루·지붕 면 경계입니다.</div>` : "") + `</div>`;
+}
+function roofMapDraw(){ // 지도에 경사지붕 면 경계 (노란 점선)
+  const S = shade; if (!S?.group) return;
+  S.rfLayer = S.rfLayer || S.LF.layerGroup().addTo(S.group); S.rfLayer.clearLayers();
+  S.roofs.forEach(b=>{ if (b._rf) roofFaces(b).forEach(f=>S.rfLayer.addLayer(S.LF.polygon(f.ring.map(q=>S.toLL(q[0], q[1])), {color:"#facc15", weight:1.2, dashArray:"4 4", fill:false, interactive:false}))); });
+}
+function roofChanged(b){ roofPrep(b); roofMapDraw(); roofSave(); shadeRoofList(); shade.recalc(); v3dRefresh(); }
+document.addEventListener("change", e=>{
+  const d = e.target.dataset || {}; if (!shade) return;
+  if (d.rft !== undefined){ const b = shadeB(d.rft); if (!b) return; const t = e.target.value;
+    b.roof = t === "flat" ? null : {t, a: b.roof?.a || (t === "shed" ? 5 : 10), ax: b.roof?.ax ?? hzAngle(b), s: b.roof?.s || 1}; roofChanged(b); }
+  if (d.rfa !== undefined){ const b = shadeB(d.rfa), v = +e.target.value; if (!b?.roof || !(v > 0)) return; b.roof.a = Math.min(60, v); roofChanged(b); }
+  if (d.rfe !== undefined){ const b = shadeB(d.rfe), v = +e.target.value; if (!b?._rf || !(v > 0) || v >= b.h) return;
+    const P = b._rf, hv = (P.v1 - P.v0)/2, hu = (P.u1 - P.u0)/2, run = P.t === "shed" ? P.v1 - P.v0 : P.t === "gable" ? hv : Math.min(hu, hv);
+    b.roof.a = Math.round(Math.atan((b.h - v)/Math.max(0.1, run))*1800/Math.PI)/10; roofChanged(b); }
+});
+document.addEventListener("click", e=>{
+  const r = e.target.closest?.("[data-rfrot],[data-rfs]"); if (!r || !shade) return;
+  const b = shadeB(r.dataset.rfrot ?? r.dataset.rfs); if (!b?.roof) return;
+  if (r.dataset.rfrot !== undefined) b.roof.ax = (b.roof.ax || 0) + Math.PI/2; else b.roof.s = -(b.roof.s || 1);
+  roofChanged(b);
+});
 function shadeRoofList(){
   const S = shade, el = $("#shRoofs"); if (!S || !el) return;
   const tool = $("#roofTool"); if (tool) $("#toolPark").appendChild(tool); // 다시 그려도 상자 안 내용은 그대로
@@ -2656,6 +2705,7 @@ function shadeRoofList(){
     shadeMultiHtml() + `</details>` + rows.filter(b=>b.i === S.cur).map(b=>`<div class="shroof${need(b) ? " chk" : ""}${S.sel.has(b.i) ? " sel" : ""}" data-i="${b.i}">
       <div class="shhead"><span class="shname" data-pick="${b.i}" title="클릭하면 선택/해제 (Ctrl+클릭으로 여러 개도 가능)"><span class="selmk">✔</span><b>${esc(b.name)}</b></span> <span class="hint nw">약 ${Math.round(b.area).toLocaleString()}㎡</span></div>
       <div class="hint">${esc(SRC_TXT[b.src] || "")}${b.zones?.length ? ` · 📐 높이 영역 ${b.zones.length}개 (${b.zones.map(z=>z.h.toFixed(1)+"m").join(", ")})` : ""}</div>
+      ${roofRowHtml(b)}
       <span class="row" style="gap:2px;flex-wrap:nowrap"><input type="number" step="1" min="1" max="99" value="${b.fl || ""}" placeholder="?" data-fl="${b.i}"><span class="hint">층</span></span>
       <b class="shh" data-hh="${b.i}" title="두 번 클릭하면 높이(m)를 직접 고칠 수 있습니다">${b.h.toFixed(1)}m</b>
       <button type="button" class="ghost sm" data-zoom="${b.i}" title="지도에서 보기">🔍</button>
@@ -2711,7 +2761,90 @@ function hzHeightAt(b, x, y){ // 지붕 밖이면 0, 영역 안이면 영역 높
   if (!b.rings.some(r=>inRing([x, y], r))) return 0;
   const zs = b.zones;
   if (zs) for (let k = zs.length - 1; k >= 0; k--) if (inRing([x, y], zs[k].ring)) return zs[k].h;
-  return b.h;
+  return roofZ(b, x, y);
+}
+/* ---------- 지붕 모양 (평지붕 · 박공 · 우진각 · 외쪽): 건물 높이 = 지붕 꼭대기(용마루) 높이 ---------- */
+const RF_NAME = {flat:"평지붕", gable:"박공", hip:"우진각", shed:"외쪽"};
+function roofPrep(b){
+  const R = b.roof;
+  if (!R || !RF_NAME[R.t] || R.t === "flat"){ b._rf = null; return; }
+  const fr = {ox:b.cx, oy:b.cy, ang:R.ax};
+  const loc = b.rings.flat().map(q=>hzLoc(fr, q[0], q[1]));
+  const u0 = Math.min(...loc.map(q=>q[0])), u1 = Math.max(...loc.map(q=>q[0])), v0 = Math.min(...loc.map(q=>q[1])), v1 = Math.max(...loc.map(q=>q[1]));
+  b._rf = {fr, u0, u1, v0, v1, t:R.t, s:R.s || 1, tn:Math.tan(Math.min(75, Math.max(0, +R.a || 0))*Math.PI/180)};
+}
+function roofDrop(P, u, v){ // 꼭대기에서 얼마나 내려가는지를 정하는 거리 (m)
+  const hv = (P.v1 - P.v0)/2, hu = (P.u1 - P.u0)/2;
+  if (P.t === "shed") return Math.max(0, P.s > 0 ? P.v1 - v : v - P.v0);
+  if (P.t === "gable") return Math.max(0, hv - Math.min(v - P.v0, P.v1 - v));
+  const m = Math.min(hu, hv); return Math.max(0, m - Math.min(m, v - P.v0, P.v1 - v, u - P.u0, P.u1 - u));
+}
+function roofZ(b, x, y){
+  const P = b._rf; if (!P) return b.h;
+  const [u, v] = hzLoc(P.fr, x, y);
+  return Math.max(0.3, b.h - P.tn*roofDrop(P, u, v));
+}
+function roofEave(b){ // 처마(가장 낮은 곳) 높이
+  const P = b._rf; if (!P) return b.h;
+  const hv = (P.v1 - P.v0)/2, hu = (P.u1 - P.u0)/2;
+  const d = P.t === "shed" ? P.v1 - P.v0 : P.t === "gable" ? hv : Math.min(hu, hv);
+  return b.h - P.tn*d;
+}
+/* 볼록한 다각형으로 자르기 (서덜랜드-호지먼) */
+function clipConvex(subj, clip){
+  const ar = clip.reduce((s, p, i)=>{ const q = clip[(i+1) % clip.length]; return s + p[0]*q[1] - q[0]*p[1]; }, 0), sg = ar >= 0 ? 1 : -1;
+  let out = subj.slice();
+  for (let i = 0; i < clip.length && out.length; i++){
+    const A = clip[i], B = clip[(i+1) % clip.length];
+    const side = p=>sg*((B[0]-A[0])*(p[1]-A[1]) - (B[1]-A[1])*(p[0]-A[0])) >= -1e-9;
+    const inp = out; out = [];
+    for (let k = 0; k < inp.length; k++){
+      const P = inp[k], Q = inp[(k+1) % inp.length], ip = side(P), iq = side(Q);
+      if (ip) out.push(P);
+      if (ip !== iq){
+        const d1 = (B[0]-A[0])*(P[1]-A[1]) - (B[1]-A[1])*(P[0]-A[0]), d2 = (B[0]-A[0])*(Q[1]-A[1]) - (B[1]-A[1])*(Q[0]-A[0]);
+        const t = d1/(d1 - d2); out.push([P[0] + (Q[0]-P[0])*t, P[1] + (Q[1]-P[1])*t]);
+      }
+    }
+  }
+  return out;
+}
+const openRing = r=>(r.length > 1 && r[0][0] === r[r.length-1][0] && r[0][1] === r[r.length-1][1]) ? r.slice(0, -1) : r;
+/* 지붕 면 나누기: [{ring, Hv}] — 면마다 평면 */
+function roofFaces(b){
+  const P = b._rf;
+  if (!P) return b.rings.map(r=>{ const ring = openRing(r); return {ring, Hv:ring.map(()=>b.h)}; });
+  const {u0, u1, v0, v1} = P, uc = (u0 + u1)/2, vc = (v0 + v1)/2, hu = (u1 - u0)/2, hv = (v1 - v0)/2, e = 0.05;
+  let regs;
+  if (P.t === "shed") regs = [[[u0-e, v0-e], [u1+e, v0-e], [u1+e, v1+e], [u0-e, v1+e]]];
+  else if (P.t === "gable") regs = [[[u0-e, v0-e], [u1+e, v0-e], [u1+e, vc], [u0-e, vc]], [[u0-e, vc], [u1+e, vc], [u1+e, v1+e], [u0-e, v1+e]]];
+  else if (hu >= hv) regs = [[[u0-e, v0-e], [u1+e, v0-e], [u1 - hv, vc], [u0 + hv, vc]], [[u0-e, v1+e], [u0 + hv, vc], [u1 - hv, vc], [u1+e, v1+e]],
+    [[u0-e, v0-e], [u0 + hv, vc], [u0-e, v1+e]], [[u1+e, v0-e], [u1+e, v1+e], [u1 - hv, vc]]];
+  else regs = [[[u0-e, v0-e], [uc, v0 + hu], [uc, v1 - hu], [u0-e, v1+e]], [[u1+e, v0-e], [u1+e, v1+e], [uc, v1 - hu], [uc, v0 + hu]],
+    [[u0-e, v0-e], [u1+e, v0-e], [uc, v0 + hu]], [[u0-e, v1+e], [uc, v1 - hu], [u1+e, v1+e]]];
+  const out = [];
+  b.rings.forEach(r=>{
+    const loc = openRing(r).map(q=>hzLoc(P.fr, q[0], q[1]));
+    regs.forEach(g=>{
+      const c = clipConvex(loc, g); if (c.length < 3 || Math.abs(hzArea(c)) < 0.05) return;
+      const ring = c.map(q=>hzPt(P.fr, q[0], q[1]));
+      out.push({ring, Hv:ring.map(q=>roofZ(b, q[0], q[1]))});
+    });
+  });
+  return out;
+}
+/* 해 쪽으로 쏜 선 위에서 높이를 볼 거리들: 테두리 넘는 곳 + 경사지붕이면 촘촘히 */
+function obsDists(o, x, y, t, z, step){
+  const ts = [];
+  for (const r of o.rings) rayAll(x, y, t.ux, t.uy, r, ts);
+  for (const q of (o.zones || [])) rayAll(x, y, t.ux, t.uy, q.ring, ts);
+  const out = ts.map(d=>d + 0.01);
+  if (o._rf && ts.length){
+    const far = Math.min(Math.max(...ts), (o.hmax - z)/Math.max(1e-6, t.tan));
+    const near = o.rings.some(r=>inRing([x, y], r)) ? 0 : Math.min(...ts);
+    for (let d = Math.max(near, 0) + step; d < far; d += step) out.push(d);
+  }
+  return out;
 }
 function hzApplied(b, ring){ const S = shade; return S.cells.reduce((n, c)=>n + (c.b === b && inRing([c.x, c.y], ring) ? 1 : 0), 0) * S.cell * S.cell; }
 function hzAngle(b){ const r = b.rings[0]; let best = 0, ang = 0; r.forEach((p, i)=>{ const q = r[(i+1) % r.length], L = Math.hypot(q[0]-p[0], q[1]-p[1]); if (L > best){ best = L; ang = Math.atan2(q[1]-p[1], q[0]-p[0]); } }); return ang; }
@@ -3079,7 +3212,7 @@ function solBase(x, y, q){
   // 배치도와 지도 건물선이 어긋나 패널이 건물선 밖에 걸친 곳 → 그 구역이 속한 건물 지붕 위로 봄
   const b = shadeB(q.bi); if (!b) return 0;
   const zs = b.zones || []; for (let k = zs.length - 1; k >= 0; k--) if (inRing([x, y], zs[k].ring)) return zs[k].h;
-  return b.h;
+  return roofZ(b, x, y);
 }
 function solPrep(q){
   const a = q.dir*Math.PI/180; q.fx = Math.sin(a); q.fy = Math.cos(a);
@@ -3166,7 +3299,7 @@ function solBuild(q){
   const st = Math.max(0.3, Math.min(S.cell, Math.sqrt(q.area/300)));
   q.step = st; q.cells = [];
   // 태양광 모듈 모양: 향하는 방향으로 세로 2.28m, 옆으로 1.13m
-  q.mods = [];
+  q.mods = []; q.grid = [];
   { const F = solFrame(q), u = F.u, v = F.v, Mq = solMod(q), MW = (Mq.mw + Mq.gap)/1000, ML = q.rows ? (q.depth || solDepth(q.ring, q.dir))/q.rows : SOL_ML; // 줄눈: 옆은 모듈 폭, 경사 방향은 줄 수로 나눔
     const base = L.polygon(q.ring.map(p=>S.toLL(p[0], p[1])), {renderer:S.rnd, color:"#d7dde8", weight:1.4, fillColor:"#1f2547", fillOpacity:0.96, interactive:false});
     S.solLayer.addLayer(base); q.mods.push(base);
@@ -3177,6 +3310,7 @@ function solBuild(q){
       const ts = []; rayAll(P[0], P[1], D[0], D[1], q.ring, ts); ts.sort((x, y)=>x - y);
       for (let i = 0; i + 1 < ts.length; i += 2){
         const s0 = [P[0] + D[0]*ts[i], P[1] + D[1]*ts[i]], s1 = [P[0] + D[0]*ts[i+1], P[1] + D[1]*ts[i+1]];
+        q.grid.push([s0, s1]);
         const m = L.polyline([S.toLL(s0[0], s0[1]), S.toLL(s1[0], s1[1])], {renderer:S.rnd, color:"#d7dde8", weight:1, opacity:0.9, interactive:false});
         S.solLayer.addLayer(m); q.mods.push(m);
       }
@@ -3951,7 +4085,11 @@ function shadeGeoDraw(){
   const path = (c, ring)=>{ ring.forEach((p, i)=>{ const X = o0.x + ax*p[0] + bx*p[1], Y = o0.y + ay*p[0] + by*p[1]; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); };
   // 그림자를 만드는 것: 건물(높이 영역 포함)과 태양광 패널
   const obs = [];
-  S.blds.forEach(o=>{ obs.push({rings:o.rings, H:o.h, o}); (o.zones || []).forEach(z=>obs.push({rings:[z.ring], H:z.h, o})); });
+  S.blds.forEach(o=>{
+    if (o._rf) roofFaces(o).forEach(f=>obs.push({rings:[f.ring], H:Math.max(...f.Hv), Hv:f.Hv, o}));
+    else obs.push({rings:o.rings, H:o.h, o});
+    (o.zones || []).forEach(z=>obs.push({rings:[z.ring], H:z.h, o}));
+  });
   (S.sol || []).forEach(q=>{ const Hv = q.ring.map(p=>solBase(p[0], p[1], q) + solSurf(q, p[0], p[1])); obs.push({rings:[q.ring], H:Math.max(...Hv), Hv, q}); });
   const sc = S.geoScratch; sc.width = cv.width; sc.height = cv.height; const sg = sc.getContext("2d");
   const cast = (z, skip)=>{ // 높이 z인 면에 떨어지는 그림자 모양을 sc에 (겹친 곳도 한 번만 진하게)
@@ -3975,9 +4113,15 @@ function shadeGeoDraw(){
   // ① 땅 (선택했을 때만): 건물 밖에만
   if ($("#shGround")?.checked && cast(0)) put([{rect:true, rings:S.blds.flatMap(o=>o.rings), rule:"evenodd"}], 0.28);
   // ② 우리 지붕: 바탕 지붕(높이 영역·패널 자리 빼고)과 높이 영역 따로
+  const ti = Math.min(+$("#shT").value || 0, S.times.length - 1);
   S.roofs.forEach(b=>{
     const panels = sols.filter(q=>q.bi === b.i).map(q=>q.ring);
-    if (cast(b.h)) put([{rings:b.rings}, {rect:true, rings:(b.zones || []).map(z=>z.ring).concat(panels), rule:"evenodd"}], 0.45);
+    if (b._rf){ // 경사지붕: 계산한 칸으로 그늘 표시
+      sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.clearRect(0, 0, size.x, size.y); sg.fillStyle = "#000"; let any = false;
+      const h = S.cell/2 + 0.03;
+      S.cells.forEach(c=>{ if (c.b !== b || c.under || !(c.need?.[ti] > 1e-6)) return; any = true; sg.beginPath(); path(sg, [[c.x-h, c.y-h], [c.x+h, c.y-h], [c.x+h, c.y+h], [c.x-h, c.y+h]]); sg.fill(); });
+      if (any) put([{rings:b.rings}, {rect:true, rings:(b.zones || []).map(z=>z.ring).concat(panels), rule:"evenodd"}], 0.45);
+    } else if (cast(b.h)) put([{rings:b.rings}, {rect:true, rings:(b.zones || []).map(z=>z.ring).concat(panels), rule:"evenodd"}], 0.45);
     (b.zones || []).forEach((z, k)=>{
       const later = b.zones.slice(k + 1).map(x=>x.ring);
       if (cast(z.h)) put([{rings:b.rings}, {rings:[z.ring]}, {rect:true, rings:later.concat(panels), rule:"evenodd"}], 0.45);
@@ -3998,6 +4142,238 @@ function shadeGeoDraw(){
     }
   });
 }
+/* ---------- 🏙 조감도: 위성사진 위에 건물(경사지붕 포함)·태양광 패널을 입체로 ---------- */
+const v3 = {open:false};
+function v3dLib(){
+  if (window.THREE) return Promise.resolve();
+  return v3.ld || (v3.ld = new Promise((res, rej)=>{
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+    s.onload = res; s.onerror = ()=>{ v3.ld = null; rej(new Error("입체 보기 도구를 불러오지 못했습니다 (인터넷 연결 확인)")); };
+    document.head.appendChild(s);
+  }));
+}
+function v3dHtml(){
+  return `<div id="v3dBox" class="v3dbox" hidden>
+    <div class="v3dhead"><b>🏙 조감도</b><span id="v3dAddr" class="v3daddr"></span>
+      <span class="v3dbtns">시점 <button type="button" data-v3view="180">남쪽에서</button><button type="button" data-v3view="90">동쪽</button><button type="button" data-v3view="270">서쪽</button><button type="button" data-v3view="0">북쪽</button><button type="button" data-v3view="top">위에서</button>
+      <label><input type="checkbox" id="v3dNb" checked> 주변 건물</label><label><input type="checkbox" id="v3dShd" checked> 그림자</label>
+      <button type="button" id="v3dSave" class="pri">💾 그림 저장</button><button type="button" id="v3dClose">✕ 닫기</button></span></div>
+    <div class="v3dview" id="v3dView"><div class="v3dnorth" id="v3dNorth" title="북쪽">▲<br>북</div><div id="v3dMsg" class="v3dmsg"></div><div id="v3dAttr" class="v3dattr"></div></div>
+    <div class="v3dfoot"><button type="button" id="v3dPlay">▶</button><b id="v3dClock">-</b><input type="range" id="v3dT" min="0" max="0" value="0"><span id="v3dSun"></span>
+      <span class="hint">끌기: 돌리기 · 오른쪽 버튼(또는 Shift)+끌기: 옮기기 · 휠: 확대·축소</span></div>
+  </div>`;
+}
+async function v3dOpen(){
+  const S = shade; if (!S?.roofs) return;
+  if (!$("#v3dBox")) document.body.insertAdjacentHTML("beforeend", v3dHtml());
+  const box = $("#v3dBox"); box.hidden = false; v3.open = true;
+  $("#v3dAddr").textContent = result?.juso?.roadAddr || result?.juso?.jibunAddr || "";
+  const msg = $("#v3dMsg"); msg.textContent = "입체 보기 준비 중…"; msg.hidden = false;
+  try{ await v3dLib(); }catch(e){ msg.textContent = e.message; return; }
+  if (!v3.ren){ v3dInit(); }
+  if (v3.site !== cloudId()){ v3.site = cloudId(); v3dFrame(); v3dView(180, 35); await v3dGround(); }
+  v3dBuild(); v3dSun(); v3dResize(); msg.hidden = true;
+}
+function v3dClose(){ const b = $("#v3dBox"); if (b) b.hidden = true; v3.open = false; }
+function v3dInit(){
+  const T = THREE, view = $("#v3dView");
+  const ren = v3.ren = new T.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+  ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
+  ren.outputEncoding = T.sRGBEncoding;
+  view.prepend(ren.domElement);
+  const sc = v3.scene = new T.Scene(); sc.background = new T.Color("#c9d6e3");
+  v3.cam = new T.PerspectiveCamera(38, 1, 0.5, 6000);
+  v3.hemi = new T.HemisphereLight(0xffffff, 0x8a8f99, 0.62); sc.add(v3.hemi);
+  const sun = v3.sun = new T.DirectionalLight(0xffffff, 0.85); sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  sc.add(sun); sc.add(sun.target);
+  v3.world = new T.Group(); sc.add(v3.world);
+  v3.orb = {tx:0, ty:0, tz:0, d:200, az:180, el:35};
+  // 마우스·손가락으로 돌리기/옮기기/확대
+  const el = ren.domElement, pts = new Map(); let last = null, pinch = 0;
+  el.addEventListener("contextmenu", e=>e.preventDefault());
+  el.addEventListener("pointerdown", e=>{ el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = {x:e.clientX, y:e.clientY, pan: e.button === 2 || e.shiftKey}; pinch = 0; });
+  el.addEventListener("pointermove", e=>{
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const o = v3.orb;
+    if (pts.size >= 2){ const [a, b] = [...pts.values()], dd = Math.hypot(a[0]-b[0], a[1]-b[1]); if (pinch) o.d = Math.min(3000, Math.max(8, o.d*pinch/dd)); pinch = dd; v3dCam(); return; }
+    if (!last) return; const dx = e.clientX - last.x, dy = e.clientY - last.y; last.x = e.clientX; last.y = e.clientY;
+    if (last.pan){ const k = o.d*0.0016, a = o.az*Math.PI/180;
+      // 화면 오른쪽 = 카메라 기준 오른쪽, 화면 위 = 바라보는 쪽
+      const rx = -Math.cos(a), rz = -Math.sin(a), fx = -Math.sin(a), fz = Math.cos(a);
+      o.tx -= (rx*dx - fx*dy)*k; o.tz -= (rz*dx - fz*dy)*k;
+    } else { o.az = (o.az - dx*0.35 + 360) % 360; o.el = Math.min(89, Math.max(4, o.el + dy*0.25)); }
+    v3dCam();
+  });
+  const up = e=>{ pts.delete(e.pointerId); if (!pts.size) last = null; pinch = 0; };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  el.addEventListener("wheel", e=>{ e.preventDefault(); const o = v3.orb; o.d = Math.min(3000, Math.max(8, o.d*Math.pow(1.0015, e.deltaY))); v3dCam(); }, {passive:false});
+  new ResizeObserver(()=>v3dResize()).observe(view);
+}
+function v3dResize(){ if (!v3.ren || !v3.open) return; const v = $("#v3dView"), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return; v3.ren.setSize(w, h); v3.cam.aspect = w/h; v3.cam.updateProjectionMatrix(); v3dRender(); }
+function v3dRender(){ if (v3.ren && v3.open) v3.ren.render(v3.scene, v3.cam); }
+function v3dCam(){
+  const o = v3.orb, a = o.az*Math.PI/180, e = o.el*Math.PI/180;
+  v3.cam.position.set(o.tx + o.d*Math.cos(e)*Math.sin(a), o.ty + o.d*Math.sin(e), o.tz - o.d*Math.cos(e)*Math.cos(a));
+  v3.cam.lookAt(o.tx, o.ty, o.tz);
+  const n = $("#v3dNorth"); if (n) n.style.transform = `rotate(${180 - o.az}deg)`;
+  v3dRender();
+}
+function v3dView(az, el){ const o = v3.orb, f = v3.frame; o.tx = f.cx; o.ty = 0; o.tz = -f.cy; o.d = f.half*2.3; if (az != null) o.az = az; if (el != null) o.el = el; v3dCam(); }
+function v3dFrame(){ // 필지 둘레 범위 (m)
+  const S = shade, bb = S.pl.getBounds(), a = S.toXY2(bb.getSouth(), bb.getWest()), b = S.toXY2(bb.getNorth(), bb.getEast());
+  const cx = (a[0] + b[0])/2, cy = (a[1] + b[1])/2, half = Math.min(230, Math.max(b[0] - a[0], b[1] - a[1])/2 + 45);
+  v3.frame = {cx, cy, half, x0:cx - half, x1:cx + half, y0:cy - half, y1:cy + half};
+}
+/* 바닥 위성사진: 브이월드 → 안 되면 Esri 영상 → 그래도 안 되면 회색 바닥 */
+async function v3dGround(){
+  const T = THREE, S = shade, f = v3.frame;
+  if (v3.ground){ v3.scene.remove(v3.ground); v3.ground.geometry.dispose(); v3.ground.material.map?.dispose(); v3.ground.material.dispose(); }
+  const nw = S.toLL(f.x0, f.y1), se = S.toLL(f.x1, f.y0);
+  const px = (lng, z)=>(lng + 180)/360*256*Math.pow(2, z);
+  const py = (lat, z)=>{ const r = lat*Math.PI/180; return (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*256*Math.pow(2, z); };
+  let z = 19; while (z > 15 && px(se[1], z) - px(nw[1], z) > 2400) z--;
+  const X0 = px(nw[1], z), X1 = px(se[1], z), Y0 = py(nw[0], z), Y1 = py(se[0], z);
+  const cv = document.createElement("canvas"); cv.width = Math.round(X1 - X0); cv.height = Math.round(Y1 - Y0);
+  const g = cv.getContext("2d"); g.fillStyle = "#9aa5b1"; g.fillRect(0, 0, cv.width, cv.height);
+  const key = $("#vworldKey")?.value.trim();
+  const SRC = [
+    key && {name:"© VWorld", url:(x, y)=>`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(key)}/Satellite/${z}/${y}/${x}.jpeg`},
+    {name:"© Esri World Imagery", url:(x, y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`}
+  ].filter(Boolean);
+  const img = u=>new Promise(res=>{ const im = new Image(); im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer"; im.onload = ()=>res(im); im.onerror = ()=>res(null); im.src = u; });
+  const tx0 = Math.floor(X0/256), tx1 = Math.floor(X1/256), ty0 = Math.floor(Y0/256), ty1 = Math.floor(Y1/256);
+  let src = null;
+  for (const s of SRC){ if (await img(s.url(Math.floor((X0 + X1)/512), Math.floor((Y0 + Y1)/512)))){ src = s; break; } }
+  if (src){
+    const jobs = [];
+    for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) jobs.push(img(src.url(x, y)).then(im=>{ if (im) g.drawImage(im, x*256 - X0, y*256 - Y0); }));
+    await Promise.all(jobs);
+  }
+  // 필지 경계 (빨간 선)
+  g.strokeStyle = "#ff3b30"; g.lineWidth = Math.max(2, cv.width/600);
+  v3dParcel().forEach(r=>{ g.beginPath(); r.forEach((p, i)=>{ const L = S.toLL(p[0], p[1]), X = px(L[1], z) - X0, Y = py(L[0], z) - Y0; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); g.stroke(); });
+  $("#v3dAttr").textContent = src ? src.name : "위성사진을 불러오지 못해 회색 바닥으로 표시합니다";
+  const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; tex.anisotropy = v3.ren.capabilities.getMaxAnisotropy();
+  const geo = new T.PlaneGeometry(f.x1 - f.x0, f.y1 - f.y0); geo.rotateX(-Math.PI/2);
+  const m = v3.ground = new T.Mesh(geo, new T.MeshLambertMaterial({map:tex}));
+  m.position.set(f.cx, 0, -f.cy); m.receiveShadow = true; v3.scene.add(m);
+}
+function v3dParcel(){
+  const S = shade, out = [];
+  const walk = a=>{ if (!Array.isArray(a) || !a.length) return; if (a[0].lat != null) out.push(a.map(p=>S.toXY2(p.lat, p.lng))); else a.forEach(walk); };
+  walk(S.pl.getLatLngs()); return out;
+}
+/* 건물·패널 만들기 */
+function v3dBuild(){
+  const T = THREE, S = shade, W = v3.world, f = v3.frame;
+  W.children.slice().forEach(c=>{ W.remove(c); c.geometry?.dispose(); });
+  const V = (x, y, h)=>[x, h, -y];
+  const tris = [], mk = (arr, mat, opt)=>{
+    if (!arr.length) return null; const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
+    const m = new T.Mesh(g, mat); m.castShadow = opt?.cast !== false; m.receiveShadow = true; W.add(m); return m;
+  };
+  const tri = (ring, hz, holes)=>{ // 다각형 → 삼각형 (높이는 꼭짓점마다)
+    const pts = ring.concat(...(holes || [])), out = [];
+    let ix; try{ ix = T.ShapeUtils.triangulateShape(ring.map(p=>new T.Vector2(p[0], p[1])), (holes || []).map(h=>h.map(p=>new T.Vector2(p[0], p[1])))); }catch(e){ ix = []; }
+    ix.forEach(t=>t.forEach(k=>out.push(...V(pts[k][0], pts[k][1], hz(pts[k], k)))));
+    return out;
+  };
+  const wall = (ring, h0, h1)=>{ const out = [];
+    ring.forEach((p, i)=>{ const q = ring[(i+1) % ring.length], a0 = h0(p), a1 = h1(p), b0 = h0(q), b1 = h1(q); if (Math.hypot(q[0]-p[0], q[1]-p[1]) < 1e-3) return;
+      out.push(...V(p[0], p[1], a0), ...V(q[0], q[1], b0), ...V(q[0], q[1], b1), ...V(p[0], p[1], a0), ...V(q[0], q[1], b1), ...V(p[0], p[1], a1)); });
+    return out; };
+  const near = b=>b.mine || (b.cx > f.x0 - 10 && b.cx < f.x1 + 10 && b.cy > f.y0 - 10 && b.cy < f.y1 + 10);
+  const M = {
+    wall: new T.MeshLambertMaterial({color:"#ece7de", side:T.DoubleSide}),
+    roof: new T.MeshLambertMaterial({color:"#c9d2d9", side:T.DoubleSide}),
+    pitch: new T.MeshLambertMaterial({color:"#9fb3c4", side:T.DoubleSide}),
+    nb: new T.MeshLambertMaterial({color:"#d4d8de", side:T.DoubleSide, transparent:true, opacity:0.88}),
+    panel: new T.MeshPhongMaterial({color:"#1b2552", specular:"#8fa4d6", shininess:70, side:T.DoubleSide}),
+    post: new T.MeshLambertMaterial({color:"#9aa3ad"})
+  };
+  const showNb = $("#v3dNb")?.checked !== false;
+  const edges = [];
+  S.blds.filter(near).forEach(b=>{
+    if (!b.mine && !showNb) return;
+    const zones = b.zones || [], wallM = b.mine ? M.wall : M.nb;
+    const rings = b.rings.map(openRing);
+    let top = [], side = [];
+    if (b._rf){
+      roofFaces(b).forEach(fc=>{ top.push(...tri(fc.ring, (p, k)=>fc.Hv[k] ?? roofZ(b, p[0], p[1]))); });
+      rings.forEach(r=>{ // 벽 윗선은 지붕 높이를 따라: 용마루·면 경계가 지나는 곳에 점을 더 넣음
+        const dense = []; r.forEach((p, i)=>{ const q = r[(i+1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0]-p[0], q[1]-p[1])/0.5)); for (let k = 0; k < n; k++) dense.push([p[0] + (q[0]-p[0])*k/n, p[1] + (q[1]-p[1])*k/n]); });
+        side.push(...wall(dense, ()=>0, p=>roofZ(b, p[0], p[1])));
+      });
+    } else {
+      rings.forEach(r=>{ top.push(...tri(r, ()=>b.h, zones.map(z=>openRing(z.ring)))); side.push(...wall(r, ()=>0, ()=>b.h)); });
+    }
+    zones.forEach(z=>{ const r = openRing(z.ring); top.push(...tri(r, ()=>z.h)); side.push(...wall(r, ()=>0, ()=>Math.max(z.h, b._rf ? 0 : b.h))); });
+    mk(side, wallM); mk(top, b.mine ? (b._rf ? M.pitch : M.roof) : M.nb);
+    if (b.mine){ // 윤곽선
+      (b._rf ? roofFaces(b) : rings.map(r=>({ring:r, Hv:r.map(()=>b.h)}))).forEach(fc=>fc.ring.forEach((p, i)=>{ const j = (i+1) % fc.ring.length, q = fc.ring[j]; edges.push(...V(p[0], p[1], fc.Hv[i] + 0.02), ...V(q[0], q[1], fc.Hv[j] + 0.02)); }));
+    }
+  });
+  if (edges.length){ const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(edges, 3)); W.add(new T.LineSegments(g, new T.LineBasicMaterial({color:"#5b6573", transparent:true, opacity:0.7}))); }
+  // 태양광 패널: 패널 면 + 모듈 줄눈 + 기둥
+  const grid = [], frame = [];
+  (S.sol || []).forEach(q=>{
+    const r = openRing(q.ring), H = p=>solBase(p[0], p[1], q) + solSurf(q, p[0], p[1]);
+    const top = tri(r, p=>H(p) + 0.06), bot = tri(r, p=>H(p));
+    mk(top.concat(bot, wall(r, p=>H(p), p=>H(p) + 0.06)), M.panel);
+    (q.grid || []).forEach(([a, b])=>grid.push(...V(a[0], a[1], H(a) + 0.075), ...V(b[0], b[1], H(b) + 0.075)));
+    r.forEach((p, i)=>{ const n = r[(i+1) % r.length]; frame.push(...V(p[0], p[1], H(p) + 0.075), ...V(n[0], n[1], H(n) + 0.075)); });
+    // 기둥: 꼭짓점과 변을 따라 약 3m마다
+    const posts = []; r.forEach((p, i)=>{ const n = r[(i+1) % r.length], L = Math.hypot(n[0]-p[0], n[1]-p[1]), k = Math.max(1, Math.round(L/3)); for (let j = 0; j < k; j++) posts.push([p[0] + (n[0]-p[0])*j/k, p[1] + (n[1]-p[1])*j/k]); });
+    posts.forEach(p=>{ const b0 = solBase(p[0], p[1], q), h = H(p) - b0; if (h < 0.08) return;
+      const c = new T.Mesh(new T.BoxGeometry(0.08, h, 0.08), M.post); c.position.set(p[0], b0 + h/2, -p[1]); c.castShadow = true; W.add(c); });
+  });
+  const lines = (arr, color, op)=>{ if (!arr.length) return; const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(arr, 3)); W.add(new T.LineSegments(g, new T.LineBasicMaterial({color, transparent:true, opacity:op}))); };
+  lines(grid, "#b9c6e8", 0.75); lines(frame, "#e5e9f0", 0.95);
+  v3dRender();
+}
+function v3dRefresh(){ if (v3.open && v3.ren && window.THREE){ v3dBuild(); v3dSun(); } }
+function v3dSun(){
+  if (!v3.open || !v3.ren) return;
+  const S = shade, Ts = S?.times || [], sl = $("#v3dT"), f = v3.frame;
+  const ti = Math.min(+$("#shT")?.value || 0, Math.max(0, Ts.length - 1));
+  let t = Ts[ti];
+  if (!t){ const [y, mo, d] = ($("#shDate")?.value || "").split("-").map(Number); if (y){ const sp = sunPos(Date.UTC(y, mo-1, d, 3, 0), S.c0.lat, S.c0.lng); t = {m:720, alt:sp.alt, az:sp.az}; } }
+  sl.max = Math.max(0, Ts.length - 1); sl.value = ti;
+  $("#v3dClock").textContent = t ? `${$("#shDate")?.value || ""} ${String(Math.floor(t.m/60)).padStart(2, "0")}:${String(t.m%60).padStart(2, "0")}` : "-";
+  $("#v3dSun").textContent = t ? `해 높이 ${t.alt.toFixed(1)}° · 방향 ${t.az.toFixed(0)}°` : "";
+  $("#v3dPlay").textContent = $("#shPlay")?.textContent || "▶";
+  const sun = v3.sun, on = $("#v3dShd")?.checked !== false && t && t.alt > 0.5;
+  if (t){ const a = t.az*Math.PI/180, e = Math.max(1, t.alt)*Math.PI/180, R = f.half*3;
+    sun.target.position.set(f.cx, 0, -f.cy); sun.position.set(f.cx + R*Math.cos(e)*Math.sin(a), R*Math.sin(e), -f.cy - R*Math.cos(e)*Math.cos(a)); }
+  sun.castShadow = !!on; sun.intensity = t && t.alt > 0 ? 0.85 : 0.2;
+  const c = sun.shadow.camera, h = f.half*1.15; c.left = -h; c.right = h; c.top = h; c.bottom = -h; c.near = 1; c.far = f.half*6; c.updateProjectionMatrix();
+  v3dRender();
+}
+function v3dSave(){
+  if (!v3.ren) return; v3dRender();
+  const a = document.createElement("a"); a.download = `조감도_${(result?.juso?.roadAddr || "건물").replace(/[\\/:*?"<>|]/g, "_")}.png`;
+  try{ a.href = v3.ren.domElement.toDataURL("image/png"); a.click(); }catch(e){ alert("그림을 저장하지 못했습니다: " + e.message); }
+}
+document.addEventListener("click", async e=>{
+  const t = e.target.closest?.("#v3dOpen,#v3dClose,#v3dSave,#v3dPlay,[data-v3view]"); if (!t) return;
+  if (t.id === "v3dOpen"){
+    const sc = $('#mapBar [data-lay="shade"]');
+    if (sc && !sc.checked){ sc.checked = true; sc.dispatchEvent(new Event("change", {bubbles:true})); }
+    for (let k = 0; k < 100 && (!shade || shade.loading || !shade.roofs); k++) await new Promise(r=>setTimeout(r, 200));
+    if (!shade?.roofs?.length){ alert("이 필지에 건물 외곽선이 없어 조감도를 만들 수 없습니다"); return; }
+    v3dOpen(); return;
+  }
+  if (t.id === "v3dClose") return v3dClose();
+  if (t.id === "v3dSave") return v3dSave();
+  if (t.id === "v3dPlay"){ $("#shPlay")?.click(); setTimeout(v3dSun, 30); return; }
+  const v = t.dataset.v3view; if (v != null){ v === "top" ? v3dView(null, 89) : v3dView(+v, 35); }
+});
+document.addEventListener("input", e=>{ if (e.target.id === "v3dT"){ const s = $("#shT"); if (!s) return; s.value = e.target.value; s.dispatchEvent(new Event("input", {bubbles:true})); } });
+document.addEventListener("change", e=>{ if (e.target.id === "v3dNb") v3dBuild(); if (e.target.id === "v3dShd") v3dSun(); });
+document.addEventListener("keydown", e=>{ if (e.key === "Escape" && v3.open) v3dClose(); });
 /* ---------- ☁ 클라우드 저장 (Firebase): 로그인하면 어느 PC에서나 같은 입력 내용 ---------- */
 const FB_CFG = {
   apiKey: "AIzaSyBYG3cbkPFcT8DzFOKVZS1xYC-gJwUj--I",
@@ -4104,7 +4480,10 @@ async function cloudLoad(id){
 function roofSave(){
   const S = shade, id = cloudId(); if (!S?.roofs || !id) return;
   const out = {};
-  S.roofs.forEach(b=>{ if (b.src === "user" || b.src === "userfl") out[b.key] = {h:b.h, fl:b.fl || 0, src:b.src}; });
+  S.roofs.forEach(b=>{
+    if (b.src === "user" || b.src === "userfl") out[b.key] = {h:b.h, fl:b.fl || 0, src:b.src};
+    if (b.roof && b.roof.t !== "flat") (out[b.key] = out[b.key] || {}).rf = b.roof;
+  });
   if (S.flRef === "직접 입력") out._flH = S.flH;
   try{ Object.keys(out).length ? localStorage.setItem(`archibase_roof_${id}`, JSON.stringify(out)) : localStorage.removeItem(`archibase_roof_${id}`); }catch(e){}
   cloudPush("roof");
@@ -4114,7 +4493,7 @@ function roofRestore(){
   let d = null; try{ d = JSON.parse(localStorage.getItem(`archibase_roof_${id}`) || "null"); }catch(e){}
   if (!d) return;
   if (d._flH > 0){ S.flH = d._flH; S.flRef = "직접 입력"; S.roofs.forEach(b=>{ if (b.src === "floors" && b.fl) b.h = Math.round(b.fl*S.flH*10)/10; }); }
-  S.roofs.forEach(b=>{ const o = d[b.key]; if (o){ b.h = +o.h; b.fl = o.fl || 0; b.src = o.src; b.est = false; } });
+  S.roofs.forEach(b=>{ const o = d[b.key]; if (o){ if (o.h > 0){ b.h = +o.h; b.fl = o.fl || 0; b.src = o.src; b.est = false; } if (o.rf) b.roof = o.rf; } roofPrep(b); });
 }
 fbInit();
 /* 시간별 해 위치 → 칸마다 "그늘을 피하려면 지붕에서 몇 m 띄워야 하는지" 계산 */
@@ -4133,24 +4512,22 @@ function shadeCompute(){
   const sols = S.sol || [];
   sols.forEach(q=>{ q.cells.forEach(pc=>pc.z = solBase(pc.x, pc.y, q) + solSurf(q, pc.x, pc.y)); q.hmax = q.cells.reduce((m, pc)=>Math.max(m, pc.z), 0); });
   S.blds.forEach(b=>{ b.hit = false; b.hmax = b.zones?.length ? Math.max(b.h, ...b.zones.map(q=>q.h)) : b.h; });
+  const stp = Math.max(0.3, S.cell*0.6); // 경사지붕 위를 볼 간격 (m)
   S.cells.forEach(c=>{
     const z = c.z = hzHeightAt(c.b, c.x, c.y);
     c.under = sols.some(q=>inRing([c.x, c.y], q.ring)); // 패널 밑 지붕 (계산 제외)
     const qc = c.under ? [] : sols.filter(q=>q.hmax > z && Math.hypot(q.cx - c.x, q.cy - c.y) - q.rr <= (q.hmax - z)/minTan);
     // 이 칸에 그림자를 드리울 수 있는 건물만 (지붕보다 높고, 그림자 길이 안에 있는 것)
-    const cand = S.blds.filter(o=>(o !== c.b || o.zones?.length) && o.hmax > z && !(o.mine && c.b.mine && o.src === "ledgermax" && c.b.src === "ledgermax" && !o.zones?.length && !c.b.zones?.length) && Math.hypot(o.cx - c.x, o.cy - c.y) - o.rr <= (o.hmax - z)/minTan)
-      .filter(o=>o.zones?.length || !o.rings.some(r=>inRing([c.x, c.y], r)));
+    const cand = S.blds.filter(o=>(o !== c.b || o.zones?.length || o._rf) && o.hmax > z && !(o.mine && c.b.mine && o.src === "ledgermax" && c.b.src === "ledgermax" && !o.zones?.length && !c.b.zones?.length && !o._rf && !c.b._rf) && Math.hypot(o.cx - c.x, o.cy - c.y) - o.rr <= (o.hmax - z)/minTan)
+      .filter(o=>o.zones?.length || o._rf || !o.rings.some(r=>inRing([c.x, c.y], r)));
     c.need = new Float32Array(T.length); c.pneed = new Float32Array(T.length);
     let mx = 0;
     if (!c.under) T.forEach((t, ti)=>{
       let v = 0;
       for (const o of cand){
-        if (o.zones?.length){ // 높이 영역이 있는 지붕: 해 쪽으로 쏜 선이 테두리를 넘는 곳마다 그 자리 높이로 확인 (높이가 바뀌는 곳이 가장 불리한 곳)
-          const ts = [];
-          for (const r of o.rings) rayAll(c.x, c.y, t.ux, t.uy, r, ts);
-          for (const q of o.zones) rayAll(c.x, c.y, t.ux, t.uy, q.ring, ts);
-          for (const d of ts){
-            const hh = hzHeightAt(o, c.x + t.ux*(d + 0.01), c.y + t.uy*(d + 0.01));
+        if (o.zones?.length || o._rf){ // 높이 영역·경사지붕: 해 쪽으로 쏜 선 위에서 그 자리 높이로 확인
+          for (const d of obsDists(o, c.x, c.y, t, z, stp)){
+            const hh = hzHeightAt(o, c.x + t.ux*d, c.y + t.uy*d);
             if (hh > 0){ const n = hh - d*t.tan - z; if (n > v){ v = n; o.hit = true; } }
           }
           continue;
@@ -4181,10 +4558,7 @@ function shadeCompute(){
     T.forEach((t, ti)=>{
       let v = 0;
       for (const o of cand){
-        const ts = [];
-        for (const r of o.rings) rayAll(pc.x, pc.y, t.ux, t.uy, r, ts);
-        for (const zz of (o.zones || [])) rayAll(pc.x, pc.y, t.ux, t.uy, zz.ring, ts);
-        for (const d of ts){ const hh = hzHeightAt(o, pc.x + t.ux*(d + 0.01), pc.y + t.uy*(d + 0.01)); if (hh > 0){ const n = hh - d*t.tan - z; if (n > v){ v = n; o.hit = true; } } }
+        for (const d of obsDists(o, pc.x, pc.y, t, z, stp)){ const hh = hzHeightAt(o, pc.x + t.ux*d, pc.y + t.uy*d); if (hh > 0){ const n = hh - d*t.tan - z; if (n > v){ v = n; o.hit = true; } } }
       }
       for (const r of qs){
         for (const d of rayAll(pc.x, pc.y, t.ux, t.uy, r.ring, [])) for (const e of [d - 0.01, d + 0.01]){
@@ -4215,6 +4589,7 @@ function shadeDraw(){
   const dirs = ["북","북동","동","남동","남","남서","서","북서"];
   $("#shSun").textContent = `해 높이 ${t.alt.toFixed(1)}° · 방향 ${dirs[Math.round(t.az/45) % 8]}(${t.az.toFixed(0)}°)`;
   { const sT = $("#solT"); if (sT){ sT.max = $("#shT").max; sT.value = ti; $("#solClock").textContent = hhmm(t.m); $("#solSun").textContent = $("#shSun").textContent; } }
+  v3dSun();
 
   // 칸 색칠 — 그늘 없는 칸은 칠하지 않고, 그늘 지는 칸만 노랑→빨강으로
   const col = f=>{
