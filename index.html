@@ -4171,7 +4171,10 @@ async function v3dOpen(){
   const msg = $("#v3dMsg"); msg.textContent = "입체 보기 준비 중…"; msg.hidden = false;
   try{ await v3dLib(); }catch(e){ msg.textContent = e.message; return; }
   if (!v3.ren){ v3dInit(); }
-  if (v3.site !== cloudId()){ v3.site = cloudId(); v3dFrame(); v3dView(180, 35); await v3dGround(); }
+  if (v3.site !== cloudId()){
+    v3dFrame(); v3dView(180, 35); msg.textContent = "위성사진 불러오는 중…";
+    try{ await v3dGround(); v3.site = cloudId(); }catch(e){ console.error(e); $("#v3dAttr").textContent = "위성사진을 깔지 못했습니다: " + e.message; }
+  }
   v3dBuild(); v3dSun(); v3dResize(); msg.hidden = true;
 }
 function v3dClose(){ const b = $("#v3dBox"); if (b) b.hidden = true; v3.open = false; }
@@ -4242,7 +4245,7 @@ async function v3dGround(){
     key && {name:"© VWorld", url:(x, y)=>`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(key)}/Satellite/${z}/${y}/${x}.jpeg`},
     {name:"© Esri World Imagery", url:(x, y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`}
   ].filter(Boolean);
-  const img = u=>new Promise(res=>{ const im = new Image(); im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer"; im.onload = ()=>res(im); im.onerror = ()=>res(null); im.src = u; });
+  const img = u=>new Promise(res=>{ const im = new Image(), tm = setTimeout(()=>res(null), 10000); im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer"; im.onload = ()=>{ clearTimeout(tm); res(im); }; im.onerror = ()=>{ clearTimeout(tm); res(null); }; im.src = u; });
   const tx0 = Math.floor(X0/256), tx1 = Math.floor(X1/256), ty0 = Math.floor(Y0/256), ty1 = Math.floor(Y1/256);
   let src = null;
   for (const s of SRC){ if (await img(s.url(Math.floor((X0 + X1)/512), Math.floor((Y0 + Y1)/512)))){ src = s; break; } }
@@ -4263,7 +4266,10 @@ async function v3dGround(){
 function v3dParcel(){
   const S = shade, out = [];
   const walk = a=>{ if (!Array.isArray(a) || !a.length) return; if (a[0].lat != null) out.push(a.map(p=>S.toXY2(p.lat, p.lng))); else a.forEach(walk); };
-  walk(S.pl.getLatLngs()); return out;
+  // 필지는 여러 도형을 묶은 층일 수 있음 (GeoJSON)
+  const lays = []; if (S.pl?.eachLayer) S.pl.eachLayer(l=>lays.push(l)); else if (S.pl) lays.push(S.pl);
+  lays.forEach(l=>{ try{ walk(l.getLatLngs()); }catch(e){} });
+  return out;
 }
 /* 건물·패널 만들기 */
 function v3dBuild(){
