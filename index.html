@@ -4109,9 +4109,14 @@ function shadeGeoDraw(){
     clips.forEach(c=>{ g.beginPath(); if (c.rect) g.rect(-10, -10, size.x + 20, size.y + 20); c.rings.forEach(r=>path(g, r)); g.clip(c.rule || "nonzero"); });
     g.globalAlpha = alpha; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sc, 0, 0); g.restore();
   };
+  const cut = rings=>{ // 그림자 모양에서 이 도형들을 하나씩 지움 (겹쳐도 지워진 채로 남음)
+    sg.globalCompositeOperation = "destination-out";
+    rings.forEach(r=>{ sg.beginPath(); path(sg, r); sg.fill(); });
+    sg.globalCompositeOperation = "source-over";
+  };
   const sols = S.sol || [];
   // ① 땅 (선택했을 때만): 건물 밖에만
-  if ($("#shGround")?.checked && cast(0)) put([{rect:true, rings:S.blds.flatMap(o=>o.rings), rule:"evenodd"}], 0.28);
+  if ($("#shGround")?.checked && cast(0)){ cut(S.blds.flatMap(o=>o.rings)); put([], 0.28); }
   // ② 우리 지붕: 바탕 지붕(높이 영역·패널 자리 빼고)과 높이 영역 따로
   const ti = Math.min(+$("#shT").value || 0, S.times.length - 1);
   S.roofs.forEach(b=>{
@@ -4120,11 +4125,14 @@ function shadeGeoDraw(){
       sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.clearRect(0, 0, size.x, size.y); sg.fillStyle = "#000"; let any = false;
       const h = S.cell/2 + 0.03;
       S.cells.forEach(c=>{ if (c.b !== b || c.under || !(c.need?.[ti] > 1e-6)) return; any = true; sg.beginPath(); path(sg, [[c.x-h, c.y-h], [c.x+h, c.y-h], [c.x+h, c.y+h], [c.x-h, c.y+h]]); sg.fill(); });
-      if (any) put([{rings:b.rings}, {rect:true, rings:(b.zones || []).map(z=>z.ring).concat(panels), rule:"evenodd"}], 0.45);
-    } else if (cast(b.h)) put([{rings:b.rings}, {rect:true, rings:(b.zones || []).map(z=>z.ring).concat(panels), rule:"evenodd"}], 0.45);
+      if (any){ cut((b.zones || []).map(z=>z.ring).concat(panels)); put([{rings:b.rings}], 0.45); }
+    } else if (cast(b.h, ob=>b._dup?.has(ob.o))){
+      cut((b.zones || []).map(z=>z.ring).concat(panels, [...(b._dup || [])].filter(o=>o.hmax > b.h + 0.02).flatMap(o=>o.rings)));
+      put([{rings:b.rings}], 0.45);
+    }
     (b.zones || []).forEach((z, k)=>{
       const later = b.zones.slice(k + 1).map(x=>x.ring);
-      if (cast(z.h)) put([{rings:b.rings}, {rings:[z.ring]}, {rect:true, rings:later.concat(panels), rule:"evenodd"}], 0.45);
+      if (cast(z.h)){ cut(later.concat(panels)); put([{rings:b.rings}, {rings:[z.ring]}], 0.45); }
     });
   });
   // ③ 패널 위 (패널 평균 높이 기준)
@@ -4304,6 +4312,7 @@ function v3dBuild(){
   const edges = [];
   S.blds.filter(near).forEach(b=>{
     if (!b.mine && !showNb) return;
+    if (!b.mine && S.roofs.some(r=>r._dup?.has(b))) return; // 우리 건물과 겹친 중복 외곽선은 안 그림
     const zones = b.zones || [], wallM = b.mine ? M.wall : M.nb;
     const rings = b.rings.map(openRing);
     let top = [], side = [];
@@ -4519,12 +4528,21 @@ function shadeCompute(){
   sols.forEach(q=>{ q.cells.forEach(pc=>pc.z = solBase(pc.x, pc.y, q) + solSurf(q, pc.x, pc.y)); q.hmax = q.cells.reduce((m, pc)=>Math.max(m, pc.z), 0); });
   S.blds.forEach(b=>{ b.hit = false; b.hmax = b.zones?.length ? Math.max(b.h, ...b.zones.map(q=>q.h)) : b.h; });
   const stp = Math.max(0.3, S.cell*0.6); // 경사지붕 위를 볼 간격 (m)
+  // 같은 건물이 외곽선 두 개로 겹쳐 들어온 경우(지도 자료 중복·직접 그린 외곽선): 지붕의 절반 넘게 덮으면 같은 건물로 보고 그늘 계산에서 뺌
+  S.roofs.forEach(b=>{
+    b._dup = new Set(); const cs = S.cells.filter(c=>c.b === b); if (!cs.length) return;
+    S.blds.forEach(o=>{
+      if (o === b || Math.hypot(o.cx - b.cx, o.cy - b.cy) > (o.rr || 0) + (b.rr || 0)) return;
+      const k = cs.filter(c=>o.rings.some(r=>inRing([c.x, c.y], r))).length;
+      if (k/cs.length > 0.5) b._dup.add(o);
+    });
+  });
   S.cells.forEach(c=>{
     const z = c.z = hzHeightAt(c.b, c.x, c.y);
     c.under = sols.some(q=>inRing([c.x, c.y], q.ring)); // 패널 밑 지붕 (계산 제외)
     const qc = c.under ? [] : sols.filter(q=>q.hmax > z && Math.hypot(q.cx - c.x, q.cy - c.y) - q.rr <= (q.hmax - z)/minTan);
     // 이 칸에 그림자를 드리울 수 있는 건물만 (지붕보다 높고, 그림자 길이 안에 있는 것)
-    const cand = S.blds.filter(o=>(o !== c.b || o.zones?.length || o._rf) && o.hmax > z && !(o.mine && c.b.mine && o.src === "ledgermax" && c.b.src === "ledgermax" && !o.zones?.length && !c.b.zones?.length && !o._rf && !c.b._rf) && Math.hypot(o.cx - c.x, o.cy - c.y) - o.rr <= (o.hmax - z)/minTan)
+    const cand = S.blds.filter(o=>(o !== c.b || o.zones?.length || o._rf) && !c.b._dup?.has(o) && o.hmax > z && !(o.mine && c.b.mine && o.src === "ledgermax" && c.b.src === "ledgermax" && !o.zones?.length && !c.b.zones?.length && !o._rf && !c.b._rf) && Math.hypot(o.cx - c.x, o.cy - c.y) - o.rr <= (o.hmax - z)/minTan)
       .filter(o=>o.zones?.length || o._rf || !o.rings.some(r=>inRing([c.x, c.y], r)));
     c.need = new Float32Array(T.length); c.pneed = new Float32Array(T.length);
     let mx = 0;
