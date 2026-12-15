@@ -352,7 +352,12 @@ details.issuehelp ul{position:absolute;right:0;top:34px;z-index:1500;width:min(4
 .mapside{position:absolute;top:10px;right:58px;z-index:900;padding:6px 10px;font-size:12.5px;background:rgba(255,255,255,.95);color:var(--accent);border:1px solid var(--accent);border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .side .mapbar{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:8px 10px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
 .side .mapbar #ovOpen,.side .mapbar #layOpen{margin-top:2px}
-.side .mapbar #v3dOpen{grid-column:1/-1}
+.side .mapbar #v3dOpen,.side .mapbar #pofsOpen{margin-top:2px}
+.side .mapbar #pofsOpen.on{background:#fee2e2;border-color:#e53935;color:#b71c1c}
+.pofsbox{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border:2px solid #e53935;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:340px}
+.pofsbox[hidden]{display:none}.pofsbox .row{display:flex;gap:6px;justify-content:flex-end}
+#pofsTxt{color:#b71c1c;font-weight:700}
+.pofsmode{cursor:move}
 .v3dbox{position:fixed;inset:14px;z-index:4500;background:#0f172a;border-radius:12px;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}
 .v3dbox[hidden]{display:none}
 .v3dhead,.v3dfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;color:#e2e8f0;font-size:13px}
@@ -1070,7 +1075,8 @@ function mapSlideHtml(info){
           <label title="태양광 상자에서 설비 배치도를 겹쳐 놓으면 켤 수 있습니다"><input type="checkbox" data-lay="layshow" disabled><i class="sw" style="border-color:#1f2547;background:rgba(31,37,71,.25)"></i>배치도 보이기</label>
           <button type="button" class="ghost sm" id="ovOpen">📐 현황도 겹쳐보기</button>
           <button type="button" class="ghost sm" id="layOpen">🗺 배치도 겹쳐보기</button>
-          <button type="button" class="ghost sm" id="v3dOpen" title="위성사진 위에 건물과 태양광 패널을 입체로 봅니다">🏙 조감도 (입체로 보기)</button>
+          <button type="button" class="ghost sm" id="v3dOpen" title="위성사진 위에 건물과 태양광 패널을 입체로 봅니다">🏙 조감도</button>
+          <button type="button" class="ghost sm" id="pofsOpen" title="필지선(지적도)이 위성사진과 어긋날 때 끌어서 맞춥니다">📍 필지선 맞추기</button>
         </div>
         <div class="sidetabs noprint"><button type="button" data-side="info" class="on">기본정보</button><button type="button" data-side="shade" hidden>☀ 음영</button><button type="button" data-side="ov" hidden>📐 현황도</button><button type="button" data-side="ck" hidden>✏ 체크</button></div>
         <section class="sidebox" id="infoPanel">
@@ -1864,6 +1870,35 @@ async function initMap(){
     }
     const pl = LF.geoJSON({type:"FeatureCollection", features:parcel}, {interactive:false, style:{color:"#e53935", weight:2.5, fillColor:"#e53935", fillOpacity:0.04}}).addTo(map);
     map.fitBounds(pl.getBounds(), {padding:[30,30], maxZoom:20});
+    /* 📍 필지선 위치 맞추기: 지적도(필지선)와 위성사진이 어긋날 때 필지선만 옮겨서 맞춤 (주소별 저장) */
+    {
+      const mapLL = (a, f)=>Array.isArray(a) ? a.map(x=>mapLL(x, f)) : f(a);
+      const orig = []; pl.eachLayer(l=>orig.push([l, mapLL(l.getLatLngs(), p=>[p.lat, p.lng])]));
+      const P = {la:0, lo:0}, key = ()=>`archibase_pofs_${cloudId()}`;
+      const apply = ()=>{ orig.forEach(([l, o])=>l.setLatLngs(mapLL(o, p=>LF.latLng(p[0] + P.la, p[1] + P.lo)))); };
+      const load = ()=>{ try{ const o = JSON.parse(localStorage.getItem(key()) || "null"); P.la = +o?.la || 0; P.lo = +o?.lo || 0; }catch(e){ P.la = P.lo = 0; } apply(); };
+      const save = ()=>{ try{ (P.la || P.lo) ? localStorage.setItem(key(), JSON.stringify(P)) : localStorage.removeItem(key()); }catch(e){} cloudPush("pofs"); };
+      const c0 = pl.getBounds().getCenter(), mLa = 1/111320, mLo = 1/(111320*Math.cos(c0.lat*Math.PI/180));
+      const info = ()=>{ const e = P.lo/mLo, n = P.la/mLa, el = document.getElementById("pofsTxt");
+        if (el) el.textContent = (e || n) ? `옮긴 거리: ${e >= 0 ? "동" : "서"}쪽 ${Math.abs(e).toFixed(1)}m · ${n >= 0 ? "북" : "남"}쪽 ${Math.abs(n).toFixed(1)}m` : "옮기지 않음"; };
+      let on = false, drag = null;
+      const box = document.createElement("div"); box.className = "pofsbox"; box.hidden = true;
+      box.innerHTML = `<b>📍 필지선 위치 맞추기</b><span>빨간 필지선을 끌어서 위성사진의 담장·건물에 맞추세요. 방향키는 0.1m씩(Shift 1m).</span><span id="pofsTxt"></span><span class="row"><button type="button" class="ghost sm" data-pofs="reset">원래대로</button><button type="button" class="pri sm" data-pofs="done">완료</button></span>`;
+      map.getContainer().appendChild(box);
+      LF.DomEvent.disableClickPropagation(box);
+      const mode = v=>{ on = v; box.hidden = !v; map.getContainer().classList.toggle("pofsmode", v); v ? map.dragging.disable() : map.dragging.enable(); info(); const b = document.getElementById("pofsOpen"); if (b) b.classList.toggle("on", v); };
+      map.on("mousedown", e=>{ if (!on) return; drag = {ll:e.latlng, la:P.la, lo:P.lo}; });
+      map.on("mousemove", e=>{ if (!on || !drag) return; P.la = drag.la + e.latlng.lat - drag.ll.lat; P.lo = drag.lo + e.latlng.lng - drag.ll.lng; apply(); info(); });
+      map.on("mouseup", ()=>{ if (drag){ drag = null; save(); } });
+      document.addEventListener("keydown", e=>{
+        if (!on || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
+        const k = {ArrowUp:[1, 0], ArrowDown:[-1, 0], ArrowLeft:[0, -1], ArrowRight:[0, 1]}[e.key]; if (!k){ if (e.key === "Escape") mode(false); return; }
+        e.preventDefault(); const m = e.shiftKey ? 1 : 0.1; P.la += k[0]*m*mLa; P.lo += k[1]*m*mLo; apply(); info(); save();
+      });
+      box.addEventListener("click", e=>{ const a = e.target.dataset.pofs; if (a === "reset"){ P.la = P.lo = 0; apply(); info(); save(); } if (a === "done") mode(false); });
+      window._pofs = {toggle:()=>mode(!on), load};
+      load();
+    }
     st.innerHTML = `<span class="spinner"></span>건물 외곽선 불러오는 중…`;
 
     const bb = pl.getBounds();
@@ -1899,7 +1934,8 @@ async function initMap(){
         [join2s(T.mainPurpsCdNm, T.etcPurps), join2s(T.strctCdNm, T.etcStrct),
          +T.archArea ? `건축면적 ${fmt("archArea", T.archArea)}㎡` : "", areaTxt,
          +T.heit ? `높이 ${T.heit}m` : (+a.height ? `높이 ${a.height}m` : ""), fl,
-         T.useAprDay ? "사용승인 " + fmt("useAprDay", T.useAprDay) : ""].filter(Boolean).map(esc).join("<br>") + linkSel(keyOf(b.f));
+         T.useAprDay ? "사용승인 " + fmt("useAprDay", T.useAprDay) : ""].filter(Boolean).map(esc).join("<br>") + linkSel(keyOf(b.f)) +
+        (b.f.properties?.drawn ? `<div style="margin-top:6px"><button type="button" class="ghost sm" style="padding:1px 7px;font-size:12.5px" onclick="removeUnlinkedPiece('${keyOf(b.f)}')">🗑 직접 그린 외곽선 지우기</button></div>` : "");
     };
     linked.forEach(b=>{
       const T = b.t || {};
@@ -2104,6 +2140,7 @@ async function initMap(){
     // 저장해 둔 직접 그린 외곽선 다시 올리기
     (async ()=>{
       try{ await cloudLoad(cloudId()); }catch(e){}
+      window._pofs?.load();
       let d = null; try{ d = JSON.parse(localStorage.getItem(`archibase_bld_${cloudId()}`) || "null"); }catch(e){}
       (d || []).forEach(o=>addDrawn(o.ring, o.ti, false));
       try{ await window._ovRestore?.(); }catch(e){} // 저장해 둔 현황도 겹치기
@@ -2153,6 +2190,7 @@ async function initMap(){
       const key = keyOf(b.f);
       deletedKeys.add(key);
       const gone = []; unL.eachLayer(l=>{ if (l.feature === b.f) gone.push(l); }); gone.forEach(l=>unL.removeLayer(l));
+      const gone2 = []; regL.eachLayer(l=>{ if (l.feature === b.f) gone2.push(l); }); gone2.forEach(l=>regL.removeLayer(l));
       const ci = checks.findIndex(c=>c.b === b); if (ci >= 0) checks.splice(ci, 1);
       const li = linked.indexOf(b); if (li >= 0) linked.splice(li, 1);
       const bi = blds.indexOf(b.f); if (bi >= 0) blds.splice(bi, 1);
@@ -2496,7 +2534,7 @@ async function initShade(ctx){
     const recalc = ()=>{ hzSave(); solSave(); roofSave(); st.innerHTML = `<span class="spinner"></span>그림자 계산 중…`; setTimeout(()=>{ shadeCompute(); shadeDraw(); }, 30); };
     shade.recalc = recalc;
     roofs.forEach(b=>{ if (b.src === "floors" && b.fl) b.h = Math.round(b.fl * flH * 10)/10; });
-    await cloudLoad(cloudId()); roofRestore(); hzRestore(); roofMapDraw();
+    await cloudLoad(cloudId()); roofRestore(); hzRestore(); roofMapDraw(); window._pofs?.load();
     shade.minZ = shadeMinZ();
     shadeRoofList(); hzInit(); solInit(); shadeGeoInit();
     if (fb?.fresh && fb.fresh === cloudId()) ["hz", "sol", "roof"].forEach(cloudPush); // 클라우드에 처음 → 이 브라우저 내용을 올림
@@ -4373,6 +4411,7 @@ function v3dSave(){
   try{ a.href = v3.ren.domElement.toDataURL("image/png"); a.click(); }catch(e){ alert("그림을 저장하지 못했습니다: " + e.message); }
 }
 document.addEventListener("click", async e=>{
+  if (e.target.closest?.("#pofsOpen")){ window._pofs?.toggle(); return; }
   const t = e.target.closest?.("#v3dOpen,#v3dClose,#v3dSave,#v3dPlay,[data-v3view]"); if (!t) return;
   if (t.id === "v3dOpen"){
     const sc = $('#mapBar [data-lay="shade"]');
@@ -4440,7 +4479,7 @@ async function fbLogin(){ // 버튼: 상태 안내만
 }
 document.addEventListener("click", e=>{ if (e.target.closest?.("#fbBtn")) fbLogin(); });
 function cloudId(){ const p = result?.params; return p ? [p.sigunguCd, p.bjdongCd, p.platGbCd, p.bun, p.ji].join("-") : null; }
-const CL_KINDS = ["hz", "sol", "roof", "lay", "bld", "ov"];
+const CL_KINDS = ["hz", "sol", "roof", "lay", "bld", "ov", "pofs"];
 // 저장할 때마다 부름: 이 브라우저 저장 내용을 클라우드에도 (1.5초 모아서 한 번에)
 function cloudPush(kind){
   if (!fb?.user) return;
