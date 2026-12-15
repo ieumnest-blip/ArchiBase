@@ -1873,9 +1873,9 @@ async function initMap(){
     /* 📍 필지선 위치 맞추기: 지적도(필지선)와 위성사진이 어긋날 때 필지선만 옮겨서 맞춤 (주소별 저장) */
     {
       const mapLL = (a, f)=>Array.isArray(a) ? a.map(x=>mapLL(x, f)) : f(a);
-      const orig = []; pl.eachLayer(l=>orig.push([l, mapLL(l.getLatLngs(), p=>[p.lat, p.lng])]));
+      const orig = []; pl.eachLayer(l=>orig.push([l, mapLL(l.getLatLngs(), p=>({a:p.lat, o:p.lng}))]));
       const P = {la:0, lo:0}, key = ()=>`archibase_pofs_${cloudId()}`;
-      const apply = ()=>{ orig.forEach(([l, o])=>l.setLatLngs(mapLL(o, p=>LF.latLng(p[0] + P.la, p[1] + P.lo)))); };
+      const apply = ()=>{ orig.forEach(([l, o])=>l.setLatLngs(mapLL(o, p=>LF.latLng(p.a + P.la, p.o + P.lo)))); };
       const load = ()=>{ try{ const o = JSON.parse(localStorage.getItem(key()) || "null"); P.la = +o?.la || 0; P.lo = +o?.lo || 0; }catch(e){ P.la = P.lo = 0; } apply(); };
       const save = ()=>{ try{ (P.la || P.lo) ? localStorage.setItem(key(), JSON.stringify(P)) : localStorage.removeItem(key()); }catch(e){} cloudPush("pofs"); };
       const c0 = pl.getBounds().getCenter(), mLa = 1/111320, mLo = 1/(111320*Math.cos(c0.lat*Math.PI/180));
